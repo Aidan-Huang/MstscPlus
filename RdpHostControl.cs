@@ -60,6 +60,7 @@ namespace MstscPlus
         public event EventHandler<DisconnectedEventArgs> RdpDisconnected;
         public event EventHandler RdpRequestGoFullScreen;
         public event EventHandler RdpRequestLeaveFullScreen;
+        public event EventHandler RdpRequestContainerMinimize;
         public event EventHandler<FatalErrorEventArgs> RdpFatalError;
         public event EventHandler<RemoteDesktopSizeEventArgs> RdpRemoteDesktopSizeChange;
 
@@ -173,6 +174,15 @@ namespace MstscPlus
             }
         }
 
+        internal void RaiseRequestContainerMinimize()
+        {
+            EventHandler handler = RdpRequestContainerMinimize;
+            if (handler != null)
+            {
+                handler(this, EventArgs.Empty);
+            }
+        }
+
         internal void RaiseFatalError(int errorCode)
         {
             EventHandler<FatalErrorEventArgs> handler = RdpFatalError;
@@ -248,7 +258,10 @@ namespace MstscPlus
 
             public void OnIdleTimeoutNotification() { }
 
-            public void OnRequestContainerMinimize() { }
+            public void OnRequestContainerMinimize()
+            {
+                host.RaiseRequestContainerMinimize();
+            }
 
             public void OnConfirmClose(out bool pfAllowClose)
             {

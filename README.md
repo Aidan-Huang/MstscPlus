@@ -20,6 +20,7 @@
 
 - **窗口自适应分辨率**：拖动窗口边框、最大化、还原、Aero 贴边分屏或切换全屏时，通过 `IMsRdpClient9.UpdateSessionDisplaySettings` 自动将远程桌面原生分辨率调整为当前窗口实际像素（自动偶数对齐），画面始终清晰锐利。
 - **固定 DPI 缩放比例**：连接前按本机显示器 DPI 自动匹配（或手动指定 `100%` / `125%` / `150%` / `175%` / `200%`）并锁定缩放比例，只改变分辨率而不触发动态 DPI 缩放，彻底规避部分桌面客户端（如右下角悬浮授权窗）的点击错位问题。
+- **经典 `mstsc` 风格全屏浮动工具条**：点击最大化按钮（`□`）、双击标题栏或按 `Ctrl+Alt+Break` 进入全屏后，顶部会显示一个紧凑缩短的浮动连接栏，未图钉固定时会自动向上滑出隐藏；鼠标移到屏幕顶部边缘即可滑出，支持图钉固定、水平拖拽位置、打开设置菜单（`•••`）、最小化、还原窗口与关闭会话。
 - **原生窗口系统菜单**：在远程窗口**右键点击标题栏**（或左键点左上角图标），可直接操作：
   - `窗口缩放时自动调整分辨率`（实时开关）
   - `立即同步当前窗口分辨率`
@@ -86,6 +87,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | `Program.cs` | 入口点、Per-Monitor V2 DPI 初始化、内存加载内嵌 `MSTSCLib.dll`、CLI 与 `--self-test` 自检 |
 | `RdpHostControl.cs` | 基于 `AxHost` 封装原生 `mstscax.dll` ActiveX 控件并挂载 `IMsTscAxEvents` 事件接收器 |
 | `RdpSessionForm.cs` | 远程会话主窗口、防抖动态分辨率同步、固定 DPI 缩放、Win32 系统菜单与全屏管理 |
+| `FullScreenBarForm.cs` | 经典 `mstsc` 风格紧凑型全屏浮动工具条（自动隐藏、顶部滑出、图钉固定、横向拖拽与自绘矢量图标） |
 | `ConnectDialog.cs` | 紧凑型中文连接配置对话框与 `.rdp` 导入/导出交互 |
 | `RdpConnectionConfig.cs` | `.rdp` 文件解析/生成、主机端口与域名拆分、像素偶数对齐与 `settings.ini` 持久化 |
 | `app.manifest` | Win32 应用清单（启用 Per-Monitor V2 DPI 感知与 Common Controls v6） |

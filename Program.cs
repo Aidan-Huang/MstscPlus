@@ -349,6 +349,43 @@ namespace MstscPlus
                 record("AxHost CreateControl/CreateSink", false, ex.ToString());
             }
 
+            // 6. FullScreenBarForm smoke check
+            try
+            {
+                using (Form ownerForm = new Form())
+                {
+                    ownerForm.ShowInTaskbar = false;
+                    ownerForm.FormBorderStyle = FormBorderStyle.None;
+                    ownerForm.Opacity = 0;
+                    ownerForm.StartPosition = FormStartPosition.Manual;
+                    ownerForm.Location = new System.Drawing.Point(-32000, -32000);
+                    ownerForm.Size = new System.Drawing.Size(800, 600);
+                    ownerForm.Show();
+
+                    using (FullScreenBarForm bar = new FullScreenBarForm(ownerForm))
+                    {
+                        bar.AttachToScreen(new System.Drawing.Rectangle(0, 0, 1920, 1080), "172.31.10.201", "1920x1080 @ 150%", 144u);
+                        bool sizeOk = (bar.Width > 200 && bar.Width < 700 && bar.Height > 20 && bar.Height < 80);
+                        bar.IsPinned = true;
+                        bool pinTrue = bar.IsPinned;
+                        bar.IsPinned = false;
+                        bool pinFalse = !bar.IsPinned;
+                        bar.HideImmediately();
+                        bool hiddenOk = !bar.Visible;
+
+                        bool barOk = sizeOk && pinTrue && pinFalse && hiddenOk;
+                        record("FullScreenBarForm", barOk,
+                            string.Format("Size={0}x{1}, sizeOk={2}, pinToggle={3}, hiddenOk={4}",
+                                bar.Width, bar.Height, sizeOk, pinTrue && pinFalse, hiddenOk));
+                    }
+                    ownerForm.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                record("FullScreenBarForm", false, ex.ToString());
+            }
+
             string output = string.Join(Environment.NewLine, logs.ToArray());
             if (!string.IsNullOrEmpty(logPath))
             {

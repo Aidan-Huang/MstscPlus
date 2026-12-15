@@ -20,6 +20,7 @@ namespace MstscPlus
         private const uint MF_UNCHECKED = 0x0000;
         private const uint MF_BYCOMMAND = 0x0000;
         private const int WM_SYSCOMMAND = 0x0112;
+        private const uint SC_MAXIMIZE = 0xF030;
 
         private const uint CMD_AUTO_RESIZE = 0x1001;
         private const uint CMD_SYNC_NOW = 0x1002;
@@ -70,9 +71,19 @@ namespace MstscPlus
         private bool connectStarted;
 
         private bool isFullScreen;
+        private bool wasMinimizedInFullScreen;
         private FormBorderStyle savedBorderStyle;
         private FormWindowState savedWindowState;
         private Rectangle savedBounds;
+        private FullScreenBarForm fullScreenBar;
+        private ContextMenuStrip fullScreenContextMenu;
+        private ToolStripMenuItem menuAutoResize;
+        private ToolStripMenuItem menuSmartSizing;
+        private ToolStripMenuItem menuScale100;
+        private ToolStripMenuItem menuScale125;
+        private ToolStripMenuItem menuScale150;
+        private ToolStripMenuItem menuScale175;
+        private ToolStripMenuItem menuScale200;
 
         public RdpSessionForm(RdpConnectionConfig config, AppSettingsStore settings)
         {
@@ -105,6 +116,7 @@ namespace MstscPlus
             rdpHost.RdpFatalError += OnRdpFatalError;
             rdpHost.RdpRequestGoFullScreen += OnRdpRequestGoFullScreen;
             rdpHost.RdpRequestLeaveFullScreen += OnRdpRequestLeaveFullScreen;
+            rdpHost.RdpRequestContainerMinimize += OnRdpRequestContainerMinimize;
             Controls.Add(rdpHost);
 
             debounceTimer = new Timer();
@@ -186,6 +198,12 @@ namespace MstscPlus
                 uint cmd = (uint)(m.WParam.ToInt64() & 0xFFFF);
                 if (HandleCustomSysCommand(cmd))
                 {
+                    return;
+                }
+                uint sysCmd = (uint)(m.WParam.ToInt64() & 0xFFF0);
+                if (!isFullScreen && sysCmd == SC_MAXIMIZE)
+                {
+                    EnterFullScreen();
                     return;
                 }
             }
@@ -276,15 +294,14 @@ namespace MstscPlus
             ApplyDisplayUpdate(true);
         }
 
-        private uint DetectMonitorScalePercent()
+        private uint GetCurrentWindowDpi()
         {
             try
             {
                 uint dpi = GetDpiForWindow(Handle);
                 if (dpi >= 96)
                 {
-                    int pct = (int)Math.Round(dpi * 100.0 / 96.0);
-                    return (uint)RdpConnectionConfig.SnapScaleFactor(pct);
+                    return dpi;
                 }
             }
             catch
@@ -294,9 +311,15 @@ namespace MstscPlus
 
             using (Graphics g = CreateGraphics())
             {
-                int pct = (int)Math.Round(g.DpiX * 100.0 / 96.0);
-                return (uint)RdpConnectionConfig.SnapScaleFactor(pct);
+                return (uint)Math.Max(96, (int)Math.Round(g.DpiX));
             }
+        }
+
+        private uint DetectMonitorScalePercent()
+        {
+            uint dpi = GetCurrentWindowDpi();
+            int pct = (int)Math.Round(dpi * 100.0 / 96.0);
+            return (uint)RdpConnectionConfig.SnapScaleFactor(pct);
         }
 
         private void OnSessionFormShown(object sender, EventArgs e)
@@ -366,7 +389,7 @@ namespace MstscPlus
                 adv.RedirectDrives = config.RedirectDrives;
                 adv.AudioRedirectionMode = (uint)config.AudioMode;
                 adv.ContainerHandledFullScreen = 1;
-                adv.DisplayConnectionBar = true;
+                adv.DisplayConnectionBar = false;
                 adv.PinConnectionBar = false;
                 adv.SmartSizing = smartSizingEnabled;
                 adv.GrabFocusOnConnect = true;
@@ -478,6 +501,27 @@ namespace MstscPlus
 
         private void OnFormSizeChanged(object sender, EventArgs e)
         {
+            if (isFullScreen)
+            {
+                if (WindowState == FormWindowState.Minimized)
+                {
+                    wasMinimizedInFullScreen = true;
+                    if (fullScreenBar != null)
+                    {
+                        fullScreenBar.HideImmediately();
+                    }
+                }
+                else if (wasMinimizedInFullScreen)
+                {
+                    wasMinimizedInFullScreen = false;
+                    Screen screen = Screen.FromControl(this);
+                    Bounds = screen.Bounds;
+                    if (fullScreenBar != null)
+                    {
+                        fullScreenBar.AttachToScreen(screen.Bounds, config.GetDisplayHost(), BuildShortStatusTooltip(), GetCurrentWindowDpi());
+                    }
+                }
+            }
             if (!isDragging && WindowState != FormWindowState.Minimized && autoResizeEnabled)
             {
                 ScheduleDisplayUpdate(350);
@@ -547,6 +591,13 @@ namespace MstscPlus
             }
         }
 
+        private string BuildShortStatusTooltip()
+        {
+            int w = lastAppliedW > 0 ? lastAppliedW : RdpConnectionConfig.NormalizeDimension(rdpHost.ClientSize.Width);
+            int h = lastAppliedH > 0 ? lastAppliedH : RdpConnectionConfig.NormalizeDimension(rdpHost.ClientSize.Height);
+            return string.Format("{0} ({1}×{2} @ {3}%)", config.GetDisplayHost(), w, h, fixedScaleFactor);
+        }
+
         private void UpdateTitleBar(string note)
         {
             int w = lastAppliedW > 0 ? lastAppliedW : RdpConnectionConfig.NormalizeDimension(rdpHost.ClientSize.Width);
@@ -558,6 +609,127 @@ namespace MstscPlus
             else
             {
                 Text = string.Format("{0} - MstscPlus ({1}×{2} @ {3}%)", config.GetDisplayHost(), w, h, fixedScaleFactor);
+            }
+
+            if (fullScreenBar != null)
+            {
+                string tip = string.IsNullOrEmpty(note)
+                    ? BuildShortStatusTooltip()
+                    : string.Format("{0} · {1}", BuildShortStatusTooltip(), note);
+                fullScreenBar.UpdateDisplayInfo(config.GetDisplayHost(), tip);
+            }
+        }
+
+        private void OnRdpRequestContainerMinimize(object sender, EventArgs e)
+        {
+            WindowState = FormWindowState.Minimized;
+        }
+
+        private void EnsureFullScreenBar()
+        {
+            if (fullScreenBar == null)
+            {
+                fullScreenBar = new FullScreenBarForm(this);
+                fullScreenBar.MinimizeRequested += OnBarMinimizeRequested;
+                fullScreenBar.RestoreRequested += OnBarRestoreRequested;
+                fullScreenBar.CloseRequested += OnBarCloseRequested;
+                fullScreenBar.MenuRequested += OnBarMenuRequested;
+            }
+            if (fullScreenContextMenu == null)
+            {
+                BuildFullScreenContextMenu();
+            }
+        }
+
+        private void BuildFullScreenContextMenu()
+        {
+            fullScreenContextMenu = new ContextMenuStrip();
+
+            menuAutoResize = new ToolStripMenuItem("窗口缩放时自动调整分辨率");
+            menuAutoResize.Click += delegate { HandleCustomSysCommand(CMD_AUTO_RESIZE); };
+            fullScreenContextMenu.Items.Add(menuAutoResize);
+
+            ToolStripMenuItem menuSync = new ToolStripMenuItem("立即同步当前窗口分辨率");
+            menuSync.Click += delegate { HandleCustomSysCommand(CMD_SYNC_NOW); };
+            fullScreenContextMenu.Items.Add(menuSync);
+
+            ToolStripMenuItem menuScaleRoot = new ToolStripMenuItem("固定缩放比例");
+            menuScale100 = new ToolStripMenuItem("100%");
+            menuScale100.Click += delegate { HandleCustomSysCommand(CMD_SCALE_100); };
+            menuScale125 = new ToolStripMenuItem("125%");
+            menuScale125.Click += delegate { HandleCustomSysCommand(CMD_SCALE_125); };
+            menuScale150 = new ToolStripMenuItem("150%");
+            menuScale150.Click += delegate { HandleCustomSysCommand(CMD_SCALE_150); };
+            menuScale175 = new ToolStripMenuItem("175%");
+            menuScale175.Click += delegate { HandleCustomSysCommand(CMD_SCALE_175); };
+            menuScale200 = new ToolStripMenuItem("200%");
+            menuScale200.Click += delegate { HandleCustomSysCommand(CMD_SCALE_200); };
+            menuScaleRoot.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                menuScale100, menuScale125, menuScale150, menuScale175, menuScale200
+            });
+            fullScreenContextMenu.Items.Add(menuScaleRoot);
+
+            menuSmartSizing = new ToolStripMenuItem("智能拉伸 (Smart Sizing)");
+            menuSmartSizing.Click += delegate { HandleCustomSysCommand(CMD_SMART_SIZING); };
+            fullScreenContextMenu.Items.Add(menuSmartSizing);
+
+            fullScreenContextMenu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem menuExitFs = new ToolStripMenuItem("退出全屏 (Ctrl+Alt+Break)");
+            menuExitFs.Click += delegate { LeaveFullScreen(); };
+            fullScreenContextMenu.Items.Add(menuExitFs);
+
+            ToolStripMenuItem menuNewConn = new ToolStripMenuItem("新建连接...");
+            menuNewConn.Click += delegate { HandleCustomSysCommand(CMD_NEW_CONN); };
+            fullScreenContextMenu.Items.Add(menuNewConn);
+
+            fullScreenContextMenu.Opening += delegate
+            {
+                menuAutoResize.Checked = autoResizeEnabled;
+                menuSmartSizing.Checked = smartSizingEnabled;
+                menuScale100.Checked = (fixedScaleFactor == 100);
+                menuScale125.Checked = (fixedScaleFactor == 125);
+                menuScale150.Checked = (fixedScaleFactor == 150);
+                menuScale175.Checked = (fixedScaleFactor == 175);
+                menuScale200.Checked = (fixedScaleFactor == 200);
+            };
+            fullScreenContextMenu.Opened += delegate
+            {
+                if (fullScreenBar != null)
+                {
+                    fullScreenBar.IsMenuOpen = true;
+                }
+            };
+            fullScreenContextMenu.Closed += delegate
+            {
+                if (fullScreenBar != null)
+                {
+                    fullScreenBar.IsMenuOpen = false;
+                }
+            };
+        }
+
+        private void OnBarMinimizeRequested(object sender, EventArgs e)
+        {
+            WindowState = FormWindowState.Minimized;
+        }
+
+        private void OnBarRestoreRequested(object sender, EventArgs e)
+        {
+            LeaveFullScreen();
+        }
+
+        private void OnBarCloseRequested(object sender, EventArgs e)
+        {
+            Close();
+        }
+
+        private void OnBarMenuRequested(object sender, MenuRequestedEventArgs e)
+        {
+            if (fullScreenContextMenu != null)
+            {
+                fullScreenContextMenu.Show(e.ScreenLocation);
             }
         }
 
@@ -577,14 +749,16 @@ namespace MstscPlus
             {
                 return;
             }
-            savedBorderStyle = FormBorderStyle;
-            savedWindowState = WindowState;
-            savedBounds = Bounds;
+            savedBorderStyle = FormBorderStyle.Sizable;
+            savedBounds = (WindowState == FormWindowState.Normal) ? Bounds : RestoreBounds;
+            savedWindowState = FormWindowState.Normal;
 
+            Screen screen = Screen.FromControl(this);
             isFullScreen = true;
+            wasMinimizedInFullScreen = false;
             FormBorderStyle = FormBorderStyle.None;
             WindowState = FormWindowState.Normal;
-            Bounds = Screen.FromControl(this).Bounds;
+            Bounds = screen.Bounds;
             TopMost = false;
 
             if (rdpHost != null && rdpHost.Client9 != null && isConnected)
@@ -598,6 +772,9 @@ namespace MstscPlus
                     // Ignore if FullScreen toggle is not accepted yet.
                 }
             }
+
+            EnsureFullScreenBar();
+            fullScreenBar.AttachToScreen(screen.Bounds, config.GetDisplayHost(), BuildShortStatusTooltip(), GetCurrentWindowDpi());
 
             UpdateSystemMenuChecks();
             if (autoResizeEnabled)
@@ -613,6 +790,12 @@ namespace MstscPlus
                 return;
             }
             isFullScreen = false;
+            wasMinimizedInFullScreen = false;
+
+            if (fullScreenBar != null)
+            {
+                fullScreenBar.HideImmediately();
+            }
 
             if (rdpHost != null && rdpHost.Client9 != null)
             {
@@ -627,10 +810,12 @@ namespace MstscPlus
             }
 
             FormBorderStyle = savedBorderStyle;
-            Bounds = savedBounds;
             WindowState = savedWindowState;
+            Bounds = savedBounds;
 
-            UpdateSystemMenuChecks();
+            GetSystemMenu(Handle, true);
+            BuildNativeSystemMenu();
+
             if (autoResizeEnabled)
             {
                 ScheduleDisplayUpdate(200);
@@ -643,6 +828,10 @@ namespace MstscPlus
             isReadyForResize = false;
             debounceTimer.Stop();
             readyFallbackTimer.Stop();
+            if (fullScreenBar != null)
+            {
+                fullScreenBar.HideImmediately();
+            }
 
             int reason = e.Reason;
             // 0 = no info, 1 = local disconnect, 2 = remote disconnect by user, 3 = remote disconnect by tool/logoff
@@ -686,6 +875,18 @@ namespace MstscPlus
         {
             debounceTimer.Stop();
             readyFallbackTimer.Stop();
+
+            if (fullScreenBar != null)
+            {
+                fullScreenBar.HideImmediately();
+                fullScreenBar.Dispose();
+                fullScreenBar = null;
+            }
+            if (fullScreenContextMenu != null)
+            {
+                fullScreenContextMenu.Dispose();
+                fullScreenContextMenu = null;
+            }
 
             if (!isFullScreen && WindowState == FormWindowState.Normal)
             {

@@ -94,6 +94,7 @@ $cscArgs = @(
     (Join-Path $root 'RdpConnectionConfig.cs'),
     (Join-Path $root 'RdpHostControl.cs'),
     (Join-Path $root 'ConnectDialog.cs'),
+    (Join-Path $root 'FullScreenBarForm.cs'),
     (Join-Path $root 'RdpSessionForm.cs')
 )
 
