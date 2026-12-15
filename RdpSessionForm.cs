@@ -404,6 +404,7 @@ namespace MstscPlus
                     ns.WarnAboutClipboardRedirection = false;
                     ns.WarnAboutSendingCredentials = false;
                     ns.ShowRedirectionWarningDialog = false;
+                    ns.DisableConnectionBar = true;
                     ns.ConnectionBarText = config.GetDisplayHost();
                     if (!string.IsNullOrEmpty(config.Password))
                     {
@@ -442,6 +443,15 @@ namespace MstscPlus
                 lastAppliedW = initW;
                 lastAppliedH = initH;
                 lastAppliedScale = fixedScaleFactor;
+
+                try
+                {
+                    client.SecuredSettings2.KeyboardHookMode = 0; // 0 = apply Windows key combos on local computer
+                }
+                catch
+                {
+                    // Non-fatal if SecuredSettings2 is unavailable.
+                }
 
                 client.Connect();
             }
@@ -735,7 +745,14 @@ namespace MstscPlus
 
         private void OnRdpRequestGoFullScreen(object sender, EventArgs e)
         {
-            EnterFullScreen();
+            if (isFullScreen)
+            {
+                LeaveFullScreen();
+            }
+            else
+            {
+                EnterFullScreen();
+            }
         }
 
         private void OnRdpRequestLeaveFullScreen(object sender, EventArgs e)
@@ -761,18 +778,6 @@ namespace MstscPlus
             Bounds = screen.Bounds;
             TopMost = false;
 
-            if (rdpHost != null && rdpHost.Client9 != null && isConnected)
-            {
-                try
-                {
-                    rdpHost.Client9.FullScreen = true;
-                }
-                catch
-                {
-                    // Ignore if FullScreen toggle is not accepted yet.
-                }
-            }
-
             EnsureFullScreenBar();
             fullScreenBar.AttachToScreen(screen.Bounds, config.GetDisplayHost(), BuildShortStatusTooltip(), GetCurrentWindowDpi());
 
@@ -795,18 +800,6 @@ namespace MstscPlus
             if (fullScreenBar != null)
             {
                 fullScreenBar.HideImmediately();
-            }
-
-            if (rdpHost != null && rdpHost.Client9 != null)
-            {
-                try
-                {
-                    rdpHost.Client9.FullScreen = false;
-                }
-                catch
-                {
-                    // Ignore if FullScreen toggle is not accepted.
-                }
             }
 
             FormBorderStyle = savedBorderStyle;

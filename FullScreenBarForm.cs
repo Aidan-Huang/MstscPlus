@@ -365,8 +365,8 @@ namespace MstscPlus
             Point cursor = Cursor.Position;
             int triggerPad = ScalePx(60);
             bool inTopEdgeX = (cursor.X >= Left - triggerPad && cursor.X <= Right + triggerPad);
-            bool inTopEdge = inTopEdgeX && (cursor.Y <= monitorBounds.Top + 2 && cursor.Y >= monitorBounds.Top - 2);
-            bool inTopEdgeReverse = inTopEdgeX && (cursor.Y <= monitorBounds.Top + 4 && cursor.Y >= monitorBounds.Top - 2);
+            bool inTopEdge = inTopEdgeX && (cursor.Y <= monitorBounds.Top + ScalePx(3) && cursor.Y >= monitorBounds.Top - 2);
+            bool inTopEdgeReverse = inTopEdgeX && (cursor.Y <= monitorBounds.Top + Math.Max(4, ScalePx(4)) && cursor.Y >= monitorBounds.Top - 2);
 
             Rectangle barHitRect = new Rectangle(
                 Left - ScalePx(8),

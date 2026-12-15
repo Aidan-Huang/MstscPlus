@@ -297,10 +297,22 @@ namespace MstscPlus
                     IMsRdpClient9 c9 = comObj as IMsRdpClient9;
                     IMsRdpExtendedSettings ext = comObj as IMsRdpExtendedSettings;
                     IMsRdpClientNonScriptable5 ns5 = comObj as IMsRdpClientNonScriptable5;
-                    bool ok = (c9 != null && ext != null && ns5 != null);
+                    bool secOk = false;
+                    bool barDisableOk = false;
+                    if (c9 != null && c9.SecuredSettings2 != null)
+                    {
+                        c9.SecuredSettings2.KeyboardHookMode = 0;
+                        secOk = (c9.SecuredSettings2.KeyboardHookMode == 0);
+                    }
+                    if (ns5 != null)
+                    {
+                        ns5.DisableConnectionBar = true;
+                        barDisableOk = true;
+                    }
+                    bool ok = (c9 != null && ext != null && ns5 != null && secOk && barDisableOk);
                     record("COM IMsRdpClient9/ExtendedSettings/NonScriptable5", ok,
-                        string.Format("CLSID={0}, Client9={1}, ExtendedSettings={2}, NonScriptable5={3}",
-                            resolvedClsid, c9 != null, ext != null, ns5 != null));
+                        string.Format("CLSID={0}, Client9={1}, ExtendedSettings={2}, NonScriptable5={3}, KeyboardHookLocal={4}, DisableNativeBar={5}",
+                            resolvedClsid, c9 != null, ext != null, ns5 != null, secOk, barDisableOk));
                 }
                 finally
                 {
