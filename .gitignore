@@ -1,0 +1,8 @@
+bin/
+obj/
+*.log
+*.user
+*.suo
+.vs/
+Thumbs.db
+.DS_Store
