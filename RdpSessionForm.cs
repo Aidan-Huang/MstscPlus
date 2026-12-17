@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -72,6 +73,7 @@ namespace MstscPlus
 
         private bool isFullScreen;
         private bool wasMinimizedInFullScreen;
+        private bool targetDesktopApplied;
         private FormBorderStyle savedBorderStyle;
         private FormWindowState savedWindowState;
         private Rectangle savedBounds;
@@ -79,6 +81,7 @@ namespace MstscPlus
         private ContextMenuStrip fullScreenContextMenu;
         private ToolStripMenuItem menuAutoResize;
         private ToolStripMenuItem menuSmartSizing;
+        private ToolStripMenuItem menuMoveDesktopRoot;
         private ToolStripMenuItem menuScale100;
         private ToolStripMenuItem menuScale125;
         private ToolStripMenuItem menuScale150;
@@ -102,6 +105,19 @@ namespace MstscPlus
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Color.Black;
             MinimumSize = new Size(480, 320);
+
+            try
+            {
+                Icon exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (exeIcon != null)
+                {
+                    Icon = exeIcon;
+                }
+            }
+            catch
+            {
+                // Ignore if executable icon cannot be extracted.
+            }
 
             Rectangle workArea = Screen.PrimaryScreen.WorkingArea;
             int initW = Math.Min(Math.Max(config.WindowWidth, 640), workArea.Width);
@@ -340,6 +356,11 @@ namespace MstscPlus
             }
             UpdateSystemMenuChecks();
 
+            if (!string.IsNullOrEmpty(config.Password))
+            {
+                ApplyTargetVirtualDesktopIfConfigured();
+            }
+
             if (config.StartFullScreen)
             {
                 EnterFullScreen();
@@ -388,6 +409,7 @@ namespace MstscPlus
                 adv.RedirectClipboard = config.RedirectClipboard;
                 adv.RedirectDrives = config.RedirectDrives;
                 adv.AudioRedirectionMode = (uint)config.AudioMode;
+                adv.AudioCaptureRedirectionMode = config.RedirectMicrophone;
                 adv.ContainerHandledFullScreen = 1;
                 adv.DisplayConnectionBar = false;
                 adv.PinConnectionBar = false;
@@ -465,9 +487,33 @@ namespace MstscPlus
         private void OnRdpConnected(object sender, EventArgs e)
         {
             isConnected = true;
+            ApplyTargetVirtualDesktopIfConfigured();
             UpdateTitleBar(null);
             readyFallbackTimer.Stop();
             readyFallbackTimer.Start();
+        }
+
+        private void ApplyTargetVirtualDesktopIfConfigured()
+        {
+            if (targetDesktopApplied || !config.UseTargetDesktop || config.TargetDesktopIndex < 1)
+            {
+                return;
+            }
+            targetDesktopApplied = true;
+            MoveSessionToDesktop(config.TargetDesktopIndex);
+        }
+
+        private void MoveSessionToDesktop(int oneBasedDesktopIndex)
+        {
+            if (!IsHandleCreated || oneBasedDesktopIndex < 1)
+            {
+                return;
+            }
+            VirtualDesktopHelper.MoveWindowToDesktopIndex(Handle, oneBasedDesktopIndex);
+            if (fullScreenBar != null && fullScreenBar.IsHandleCreated)
+            {
+                VirtualDesktopHelper.MoveWindowToDesktopIndex(fullScreenBar.Handle, oneBasedDesktopIndex);
+            }
         }
 
         private void OnReadyFallbackTick(object sender, EventArgs e)
@@ -684,6 +730,9 @@ namespace MstscPlus
             menuSmartSizing.Click += delegate { HandleCustomSysCommand(CMD_SMART_SIZING); };
             fullScreenContextMenu.Items.Add(menuSmartSizing);
 
+            menuMoveDesktopRoot = new ToolStripMenuItem("移动到虚拟桌面");
+            fullScreenContextMenu.Items.Add(menuMoveDesktopRoot);
+
             fullScreenContextMenu.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem menuExitFs = new ToolStripMenuItem("退出全屏 (Ctrl+Alt+Break)");
@@ -703,6 +752,26 @@ namespace MstscPlus
                 menuScale150.Checked = (fixedScaleFactor == 150);
                 menuScale175.Checked = (fixedScaleFactor == 175);
                 menuScale200.Checked = (fixedScaleFactor == 200);
+
+                menuMoveDesktopRoot.DropDownItems.Clear();
+                List<DesktopInfo> desktops = VirtualDesktopHelper.GetDesktops(Handle);
+                Guid currentDesktopId;
+                VirtualDesktopHelper.TryGetWindowDesktopId(Handle, out currentDesktopId);
+                for (int i = 0; i < desktops.Count; i++)
+                {
+                    DesktopInfo d = desktops[i];
+                    int targetIdx = d.Index;
+                    ToolStripMenuItem item = new ToolStripMenuItem(d.DisplayName);
+                    if (currentDesktopId != Guid.Empty && d.Id == currentDesktopId)
+                    {
+                        item.Checked = true;
+                    }
+                    item.Click += delegate
+                    {
+                        MoveSessionToDesktop(targetIdx);
+                    };
+                    menuMoveDesktopRoot.DropDownItems.Add(item);
+                }
             };
             fullScreenContextMenu.Opened += delegate
             {
@@ -780,6 +849,10 @@ namespace MstscPlus
 
             EnsureFullScreenBar();
             fullScreenBar.AttachToScreen(screen.Bounds, config.GetDisplayHost(), BuildShortStatusTooltip(), GetCurrentWindowDpi());
+            if (config.UseTargetDesktop && config.TargetDesktopIndex >= 1 && targetDesktopApplied && fullScreenBar.IsHandleCreated)
+            {
+                VirtualDesktopHelper.MoveWindowToDesktopIndex(fullScreenBar.Handle, config.TargetDesktopIndex);
+            }
 
             UpdateSystemMenuChecks();
             if (autoResizeEnabled)

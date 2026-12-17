@@ -29,7 +29,8 @@
   - `切换全屏 (Ctrl+Alt+Break)`
   - `新建连接...`
 - **完全兼容 `.rdp` 与命令行**：支持打开/导出标准 `.rdp` 配置文件，也支持通过命令行快速连接。
-- **安全本地存储**：最近连接的服务器列表、用户名与窗口偏好保存在 `%APPDATA%\MstscPlus\settings.ini`，**绝不将密码写入磁盘**。
+- **安全本地存储**：最近连接的服务器列表与窗口偏好保存在 `%APPDATA%\MstscPlus\settings.ini`；勾选「记住密码」后，密码会通过 Windows **DPAPI（当前用户加密域）** 加密保存在 `%APPDATA%\MstscPlus\credentials.dat`，绝不明文存储或写入 `.rdp` 文件。
+- **更多实用选项**：支持 **启动时全屏最大化**、**指定显示在 Windows 第几个虚拟桌面**（及全屏菜单中实时移动桌面）、**带入本地麦克风 (Mic)** 与重新设计的高分屏卡片式界面。
 
 ---
 
@@ -40,7 +41,7 @@
 - **计算机**：支持 `IP`、`IP:端口`、`[IPv6]:端口` 或域名；
 - **用户名 / 密码**：支持 `DOMAIN\user`、UPN 或留空使用 Windows 原生凭据弹窗；
 - **固定缩放**：默认「自动匹配本机 DPI (固定)」，也可手动锁定为 `100%` ~ `200%`；
-- 可勾选「调整窗口大小时自动适应分辨率」、「共享剪贴板」、「映射本地磁盘」、「智能拉伸 (Smart Sizing)」，也支持通过「打开 .rdp...」和「保存 .rdp...」与系统 `mstsc.exe` 互通配置。
+- **虚拟桌面与设备选项**：可勾选「显示在 Windows 虚拟桌面」选择目标桌面编号，并按需勾选「调整窗口时自动适应分辨率」、「启动时全屏最大化」、「共享剪贴板」、「映射本地磁盘」、「带入麦克风 (Mic)」、「智能拉伸 (Smart Sizing)」，也支持通过「打开 .rdp」和「保存 .rdp」与系统 `mstsc.exe` 互通配置。
 
 ### 2. 命令行启动
 ```powershell
@@ -88,10 +89,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | `RdpHostControl.cs` | 基于 `AxHost` 封装原生 `mstscax.dll` ActiveX 控件并挂载 `IMsTscAxEvents` 事件接收器 |
 | `RdpSessionForm.cs` | 远程会话主窗口、防抖动态分辨率同步、固定 DPI 缩放、Win32 系统菜单与全屏管理 |
 | `FullScreenBarForm.cs` | 经典 `mstsc` 风格紧凑型全屏浮动工具条（自动隐藏、顶部滑出、图钉固定、横向拖拽与自绘矢量图标） |
-| `ConnectDialog.cs` | 紧凑型中文连接配置对话框与 `.rdp` 导入/导出交互 |
+| `ConnectDialog.cs` | 高分屏自适应卡片式中文连接配置对话框与 `.rdp` 导入/导出交互 |
+| `CredentialStore.cs` | 基于 Windows DPAPI 的主机密码本地加密持久化模块 |
+| `VirtualDesktopHelper.cs` | 基于 `IVirtualDesktopManager` 的 Windows 虚拟桌面枚举与窗口迁移辅助类 |
 | `RdpConnectionConfig.cs` | `.rdp` 文件解析/生成、主机端口与域名拆分、像素偶数对齐与 `settings.ini` 持久化 |
+| `generate_icon.ps1` | 生成多尺寸矢量应用图标 `app.ico`（16px–256px） |
 | `app.manifest` | Win32 应用清单（启用 Per-Monitor V2 DPI 感知与 Common Controls v6） |
-| `build.ps1` | 零依赖构建脚本（导出 TypeLib + `csc.exe` 单文件编译） |
+| `build.ps1` | 零依赖构建脚本（生成图标 + 导出 TypeLib + `csc.exe` 单文件编译） |
 
 ---
 

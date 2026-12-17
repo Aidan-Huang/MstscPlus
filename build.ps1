@@ -8,12 +8,20 @@ if (-not (Test-Path $objDir)) { New-Item -ItemType Directory -Path $objDir -Forc
 if (-not (Test-Path $binDir)) { New-Item -ItemType Directory -Path $binDir -Force | Out-Null }
 
 $interopDll = Join-Path $objDir 'MSTSCLib.dll'
+$appIcon = Join-Path $root 'app.ico'
+$genIconScript = Join-Path $root 'generate_icon.ps1'
 $outExe = Join-Path $binDir 'MstscPlus.exe'
 $looseDllInBin = Join-Path $binDir 'MSTSCLib.dll'
 
 if (Test-Path $looseDllInBin) { Remove-Item $looseDllInBin -Force }
 if (Test-Path $interopDll) { Remove-Item $interopDll -Force }
 if (Test-Path $outExe) { Remove-Item $outExe -Force }
+
+Write-Host '[0/3] Generating multi-resolution app.ico...'
+& $genIconScript -OutPath $appIcon
+if (-not (Test-Path $appIcon)) {
+    throw "Failed to generate $appIcon"
+}
 
 Write-Host '[1/3] Generating MSTSCLib.dll interop assembly from mstscax.dll...'
 
@@ -85,13 +93,17 @@ $cscArgs = @(
     '/warn:4',
     '/codepage:65001',
     "/win32manifest:$(Join-Path $root 'app.manifest')",
+    "/win32icon:$appIcon",
     "/reference:$interopDll",
     '/reference:System.Windows.Forms.dll',
     '/reference:System.Drawing.dll',
+    '/reference:System.Security.dll',
     "/resource:$interopDll,MSTSCLib.dll",
     "/out:$outExe",
     (Join-Path $root 'Program.cs'),
     (Join-Path $root 'RdpConnectionConfig.cs'),
+    (Join-Path $root 'CredentialStore.cs'),
+    (Join-Path $root 'VirtualDesktopHelper.cs'),
     (Join-Path $root 'RdpHostControl.cs'),
     (Join-Path $root 'ConnectDialog.cs'),
     (Join-Path $root 'FullScreenBarForm.cs'),

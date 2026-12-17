@@ -299,20 +299,29 @@ namespace MstscPlus
                     IMsRdpClientNonScriptable5 ns5 = comObj as IMsRdpClientNonScriptable5;
                     bool secOk = false;
                     bool barDisableOk = false;
+                    bool micOk = false;
                     if (c9 != null && c9.SecuredSettings2 != null)
                     {
                         c9.SecuredSettings2.KeyboardHookMode = 0;
                         secOk = (c9.SecuredSettings2.KeyboardHookMode == 0);
+                    }
+                    if (c9 != null && c9.AdvancedSettings9 != null)
+                    {
+                        c9.AdvancedSettings9.AudioCaptureRedirectionMode = true;
+                        bool micOn = c9.AdvancedSettings9.AudioCaptureRedirectionMode;
+                        c9.AdvancedSettings9.AudioCaptureRedirectionMode = false;
+                        bool micOff = !c9.AdvancedSettings9.AudioCaptureRedirectionMode;
+                        micOk = micOn && micOff;
                     }
                     if (ns5 != null)
                     {
                         ns5.DisableConnectionBar = true;
                         barDisableOk = true;
                     }
-                    bool ok = (c9 != null && ext != null && ns5 != null && secOk && barDisableOk);
+                    bool ok = (c9 != null && ext != null && ns5 != null && secOk && barDisableOk && micOk);
                     record("COM IMsRdpClient9/ExtendedSettings/NonScriptable5", ok,
-                        string.Format("CLSID={0}, Client9={1}, ExtendedSettings={2}, NonScriptable5={3}, KeyboardHookLocal={4}, DisableNativeBar={5}",
-                            resolvedClsid, c9 != null, ext != null, ns5 != null, secOk, barDisableOk));
+                        string.Format("CLSID={0}, Client9={1}, ExtendedSettings={2}, NonScriptable5={3}, KeyboardHookLocal={4}, DisableNativeBar={5}, MicToggle={6}",
+                            resolvedClsid, c9 != null, ext != null, ns5 != null, secOk, barDisableOk, micOk));
                 }
                 finally
                 {
@@ -396,6 +405,119 @@ namespace MstscPlus
             catch (Exception ex)
             {
                 record("FullScreenBarForm", false, ex.ToString());
+            }
+
+            // 7. CredentialStore DPAPI save/load/remove round-trip
+            try
+            {
+                string tempCred = Path.Combine(Path.GetTempPath(), "MstscPlus_Cred_" + Guid.NewGuid().ToString("N") + ".dat");
+                try
+                {
+                    CredentialStore.Save("172.31.10.68:3389", "CORP\\admin", "P@ssw0rd!中文", tempCred);
+                    string rawText = File.ReadAllText(tempCred, Encoding.UTF8);
+                    bool notPlaintext = !rawText.Contains("P@ssw0rd!");
+                    string u;
+                    string p;
+                    bool loaded = CredentialStore.TryLoad("172.31.10.68:3389", out u, out p, tempCred);
+                    bool match = loaded && (u == "CORP\\admin") && (p == "P@ssw0rd!中文");
+                    CredentialStore.Remove("172.31.10.68:3389", tempCred);
+                    string u2;
+                    string p2;
+                    bool gone = !CredentialStore.TryLoad("172.31.10.68:3389", out u2, out p2, tempCred);
+                    bool credOk = notPlaintext && match && gone;
+                    record("CredentialStore DPAPI", credOk,
+                        string.Format("NotPlaintext={0}, RoundTripMatch={1}, Removed={2}", notPlaintext, match, gone));
+                }
+                finally
+                {
+                    if (File.Exists(tempCred))
+                    {
+                        File.Delete(tempCred);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                record("CredentialStore DPAPI", false, ex.ToString());
+            }
+
+            // 8. VirtualDesktopHelper COM & desktop enumeration
+            try
+            {
+                bool mgrOk = VirtualDesktopHelper.CanInstantiateManager();
+                List<DesktopInfo> desktops = VirtualDesktopHelper.GetDesktops(IntPtr.Zero);
+                bool listOk = (desktops != null && desktops.Count >= 1);
+                record("VirtualDesktopHelper", mgrOk && listOk,
+                    string.Format("ManagerCOM={0}, DesktopCount={1}, First={2}",
+                        mgrOk, desktops != null ? desktops.Count : 0, listOk ? desktops[0].DisplayName : "none"));
+            }
+            catch (Exception ex)
+            {
+                record("VirtualDesktopHelper", false, ex.ToString());
+            }
+
+            // 9. ConnectDialog layout bounds & embedded EXE icon
+            try
+            {
+                System.Drawing.Icon exeIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                bool iconOk = (exeIcon != null && exeIcon.Width > 0);
+                if (exeIcon != null)
+                {
+                    exeIcon.Dispose();
+                }
+
+                AppSettingsStore dummySettings = new AppSettingsStore();
+                RdpConnectionConfig dummyCfg = new RdpConnectionConfig();
+                dummyCfg.Server = "172.31.10.68";
+                dummyCfg.UserName = "admin";
+                using (ConnectDialog dlg = new ConnectDialog(dummySettings, dummyCfg))
+                {
+                    dlg.ShowInTaskbar = false;
+                    dlg.StartPosition = FormStartPosition.Manual;
+                    dlg.Opacity = 0;
+                    dlg.Location = new System.Drawing.Point(-32000, -32000);
+                    dlg.Show();
+                    Application.DoEvents();
+
+                    bool boundsOk = true;
+                    string overflowDetail = string.Empty;
+                    for (int i = 0; i < dlg.Controls.Count; i++)
+                    {
+                        Control c = dlg.Controls[i];
+                        if (c.Right > dlg.ClientSize.Width + 1 || c.Bottom > dlg.ClientSize.Height + 1)
+                        {
+                            boundsOk = false;
+                            overflowDetail = string.Format("TopControl overflow: {0} ({1},{2}) vs Client ({3},{4})",
+                                c.GetType().Name, c.Right, c.Bottom, dlg.ClientSize.Width, dlg.ClientSize.Height);
+                            break;
+                        }
+                        for (int j = 0; j < c.Controls.Count; j++)
+                        {
+                            Control child = c.Controls[j];
+                            if (child.Right > c.ClientSize.Width + 1 || child.Bottom > c.ClientSize.Height + 1)
+                            {
+                                boundsOk = false;
+                                overflowDetail = string.Format("Child overflow: {0} ({1},{2}) in {3} ({4},{5})",
+                                    child.Text, child.Right, child.Bottom, c.GetType().Name, c.ClientSize.Width, c.ClientSize.Height);
+                                break;
+                            }
+                        }
+                        if (!boundsOk)
+                        {
+                            break;
+                        }
+                    }
+
+                    dlg.Close();
+                    record("ConnectDialog Layout & Icon", iconOk && boundsOk,
+                        string.Format("IconOk={0}, BoundsOk={1}, ClientSize={2}x{3}{4}",
+                            iconOk, boundsOk, dlg.ClientSize.Width, dlg.ClientSize.Height,
+                            string.IsNullOrEmpty(overflowDetail) ? string.Empty : " | " + overflowDetail));
+                }
+            }
+            catch (Exception ex)
+            {
+                record("ConnectDialog Layout & Icon", false, ex.ToString());
             }
 
             string output = string.Join(Environment.NewLine, logs.ToArray());

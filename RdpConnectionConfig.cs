@@ -25,6 +25,10 @@ namespace MstscPlus
         public bool RedirectClipboard { get; set; }
         public bool RedirectDrives { get; set; }
         public int AudioMode { get; set; }
+        public bool RedirectMicrophone { get; set; }
+        public bool RememberPassword { get; set; }
+        public bool UseTargetDesktop { get; set; }
+        public int TargetDesktopIndex { get; set; }
         public bool StartFullScreen { get; set; }
         public int WindowWidth { get; set; }
         public int WindowHeight { get; set; }
@@ -44,6 +48,10 @@ namespace MstscPlus
             RedirectClipboard = true;
             RedirectDrives = false;
             AudioMode = 0;
+            RedirectMicrophone = false;
+            RememberPassword = false;
+            UseTargetDesktop = false;
+            TargetDesktopIndex = 1;
             StartFullScreen = false;
             WindowWidth = 1440;
             WindowHeight = 900;
@@ -265,6 +273,10 @@ namespace MstscPlus
                         cfg.AudioMode = am;
                     }
                 }
+                else if (key == "audiocapturemode")
+                {
+                    cfg.RedirectMicrophone = (value == "1");
+                }
                 else if (key == "screen mode id")
                 {
                     cfg.StartFullScreen = (value == "2");
@@ -325,6 +337,7 @@ namespace MstscPlus
             lines.Add(string.Format("redirectclipboard:i:{0}", cfg.RedirectClipboard ? 1 : 0));
             lines.Add(string.Format("redirectdrives:i:{0}", cfg.RedirectDrives ? 1 : 0));
             lines.Add(string.Format("audiomode:i:{0}", cfg.AudioMode));
+            lines.Add(string.Format("audiocapturemode:i:{0}", cfg.RedirectMicrophone ? 1 : 0));
             lines.Add("session bpp:i:32");
             lines.Add("compression:i:1");
             lines.Add("authentication level:i:2");
@@ -348,6 +361,11 @@ namespace MstscPlus
         public bool LastSmartSizing { get; set; }
         public bool LastRedirectClipboard { get; set; }
         public bool LastRedirectDrives { get; set; }
+        public bool LastStartFullScreen { get; set; }
+        public bool LastRedirectMicrophone { get; set; }
+        public bool LastRememberPassword { get; set; }
+        public bool LastUseTargetDesktop { get; set; }
+        public int LastTargetDesktopIndex { get; set; }
         public int LastWindowWidth { get; set; }
         public int LastWindowHeight { get; set; }
 
@@ -360,6 +378,11 @@ namespace MstscPlus
             LastSmartSizing = false;
             LastRedirectClipboard = true;
             LastRedirectDrives = false;
+            LastStartFullScreen = false;
+            LastRedirectMicrophone = false;
+            LastRememberPassword = false;
+            LastUseTargetDesktop = false;
+            LastTargetDesktopIndex = 1;
             LastWindowWidth = 1440;
             LastWindowHeight = 900;
         }
@@ -440,6 +463,30 @@ namespace MstscPlus
                     {
                         store.LastRedirectDrives = (val == "1");
                     }
+                    else if (key == "LastStartFullScreen")
+                    {
+                        store.LastStartFullScreen = (val == "1");
+                    }
+                    else if (key == "LastRedirectMicrophone")
+                    {
+                        store.LastRedirectMicrophone = (val == "1");
+                    }
+                    else if (key == "LastRememberPassword")
+                    {
+                        store.LastRememberPassword = (val == "1");
+                    }
+                    else if (key == "LastUseTargetDesktop")
+                    {
+                        store.LastUseTargetDesktop = (val == "1");
+                    }
+                    else if (key == "LastTargetDesktopIndex")
+                    {
+                        int dIdx;
+                        if (int.TryParse(val, out dIdx) && dIdx >= 1)
+                        {
+                            store.LastTargetDesktopIndex = dIdx;
+                        }
+                    }
                     else if (key == "LastWindowWidth")
                     {
                         int w;
@@ -509,6 +556,11 @@ namespace MstscPlus
             cfg.SmartSizing = LastSmartSizing;
             cfg.RedirectClipboard = LastRedirectClipboard;
             cfg.RedirectDrives = LastRedirectDrives;
+            cfg.StartFullScreen = LastStartFullScreen;
+            cfg.RedirectMicrophone = LastRedirectMicrophone;
+            cfg.RememberPassword = LastRememberPassword;
+            cfg.UseTargetDesktop = LastUseTargetDesktop;
+            cfg.TargetDesktopIndex = LastTargetDesktopIndex >= 1 ? LastTargetDesktopIndex : 1;
             cfg.WindowWidth = LastWindowWidth;
             cfg.WindowHeight = LastWindowHeight;
         }
@@ -529,6 +581,11 @@ namespace MstscPlus
             LastSmartSizing = cfg.SmartSizing;
             LastRedirectClipboard = cfg.RedirectClipboard;
             LastRedirectDrives = cfg.RedirectDrives;
+            LastStartFullScreen = cfg.StartFullScreen;
+            LastRedirectMicrophone = cfg.RedirectMicrophone;
+            LastRememberPassword = cfg.RememberPassword;
+            LastUseTargetDesktop = cfg.UseTargetDesktop;
+            LastTargetDesktopIndex = cfg.TargetDesktopIndex >= 1 ? cfg.TargetDesktopIndex : 1;
             if (cfg.WindowWidth >= 400)
             {
                 LastWindowWidth = cfg.WindowWidth;
@@ -557,6 +614,11 @@ namespace MstscPlus
                 lines.Add(string.Format("LastSmartSizing={0}", LastSmartSizing ? 1 : 0));
                 lines.Add(string.Format("LastRedirectClipboard={0}", LastRedirectClipboard ? 1 : 0));
                 lines.Add(string.Format("LastRedirectDrives={0}", LastRedirectDrives ? 1 : 0));
+                lines.Add(string.Format("LastStartFullScreen={0}", LastStartFullScreen ? 1 : 0));
+                lines.Add(string.Format("LastRedirectMicrophone={0}", LastRedirectMicrophone ? 1 : 0));
+                lines.Add(string.Format("LastRememberPassword={0}", LastRememberPassword ? 1 : 0));
+                lines.Add(string.Format("LastUseTargetDesktop={0}", LastUseTargetDesktop ? 1 : 0));
+                lines.Add(string.Format("LastTargetDesktopIndex={0}", LastTargetDesktopIndex));
                 lines.Add(string.Format("LastWindowWidth={0}", LastWindowWidth));
                 lines.Add(string.Format("LastWindowHeight={0}", LastWindowHeight));
                 File.WriteAllLines(path, lines.ToArray(), new UTF8Encoding(false));
